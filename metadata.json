@@ -1,0 +1,6 @@
+{
+  "name": "Color Grade Copy AI",
+  "description": "Copy premium cinema color grade styles from video clips, links, or movie reference targets into instant, plug-and-play .cube 3D LUT files.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

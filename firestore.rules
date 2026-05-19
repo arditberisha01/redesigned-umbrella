@@ -1,0 +1,77 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny catch-all gate
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // User profile validation rules
+    function isValidUserCreate(data) {
+      return data.keys().hasAll(['email', 'createdAt', 'credits', 'totalGenerated'])
+        && data.keys().size() == 4
+        && data.email is string
+        && data.email.size() <= 256
+        && data.credits == 1
+        && data.totalGenerated == 0
+        && data.createdAt == request.time;
+    }
+
+    function isValidUserUpdate(data) {
+      return data.keys().hasAll(['email', 'createdAt', 'credits', 'totalGenerated'])
+        && data.keys().size() == 4
+        && data.email == resource.data.email
+        && data.createdAt == resource.data.createdAt
+        && data.credits is int
+        && data.credits >= 0
+        && data.totalGenerated is int
+        && data.totalGenerated >= resource.data.totalGenerated;
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId && isValidUserCreate(incoming());
+      allow update: if isSignedIn() && request.auth.uid == userId && isValidUserUpdate(incoming()) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['credits', 'totalGenerated'])
+      );
+      allow delete: if false;
+    }
+
+    // LUT preset validation rules
+    function isValidLut(data) {
+      return data.keys().hasAll(['userId', 'title', 'inputType', 'inputValue', 'cubeContent', 'createdAt'])
+        && data.userId == request.auth.uid
+        && data.title is string && data.title.size() <= 200
+        && data.inputType is string && (data.inputType == 'video' || data.inputType == 'link' || data.inputType == 'movie')
+        && data.inputValue is string && data.inputValue.size() <= 2048
+        && data.cubeContent is string && data.cubeContent.size() <= 1048576
+        && data.createdAt == request.time;
+    }
+
+    match /luts/{lutId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      // List query security enforcer (Rule guarantees that standard query limits can only return the user's data)
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(lutId) && isValidLut(incoming());
+      allow update, delete: if false;
+    }
+  }
+}
